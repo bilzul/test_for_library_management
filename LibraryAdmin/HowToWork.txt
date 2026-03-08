@@ -1,0 +1,206 @@
+LibraryAdmin Desktop Application - Дэлгэрэнгүй Тайлбар
+
+🗂️ 1. Файлын Бүтэц
+LibraryAdmin/
+├── LibraryAdminApp.java          ← Үндсэн GUI програм (Харагдах хэсэг)
+├── firebase-key.json              ← Firebase түлхүүр (нууцлах!)
+├── run.bat                        ← Программ ажиллуулах batch файл
+├── lib/                           ← 48 Firebase JAR файлууд
+├── model/
+│   └── Book.java                  ← Номын мэдээллийг агуулах класс
+├── service/
+│   ├── BookService.java           ← MongoDB-тай ажиллах сервис
+│   └── FirebaseService.java       ← Firebase-тай ажиллах сервис
+└── util/
+    └── SSLUtil.java               ← SSL/HTTPS тохиргоо
+
+🎯 2. Файл Бүрийн Үүрэг
+A) model/Book.java - Номын Загвар
+Үүрэг: Номын мэдээллийг хадгална
+// Энэ класс нь нэг номын бүх мэдээллийг агуулна
+- id: Номын ID (MongoDB эсвэл Firebase-ээс ирнэ)
+- title: Гарчиг
+- author: Зохиогч
+- isbn: Номын код
+- publishYear: Хэвлэгдсэн он
+- language: Хэл
+- stock: Нөөц тоо
+- subject: Сэдэв
+- imageUrl: Зургийн холбоос
+Аналоги: Excel-ийн нэг мөр шиг, гэхдээ Java кодоор бичсэн.
+
+B) service/BookService.java - MongoDB Холболт
+Үүрэг: Spring Boot backend (Railway дээр байгаа) руу HTTP хүсэлт илгээнэ
+📱 Desktop App → 🌐 Internet → ☁️ Railway Server → 🍃 MongoDB Atlas
+
+MongoDB холболтын 3 хэсэг:
+1️.API_URL = "https://librarybackend-production-1615.up.railway.app/api/books"
+2️.HTTP Client (HttpURLConnection) - Интернет холболт
+3️.JSON Parser (ObjectMapper) - Өгөгдлийг JSON ↔ Book хувиргана
+Функцүүд:
+getAllBooks()        → GET /api/books           → Бүх номыг татах
+addBook()            → POST /api/books          → Ном нэмэх
+updateBook(id)       → PUT /api/books/{id}      → Ном засах
+deleteBook(id)       → DELETE /api/books/{id}   → Ном устгах
+searchByTitle(name)  → GET /api/books?title=... → Хайх
+Яагаад ингэдэг вэ?
+-Desktop app шууд MongoDB руу холбогдож чадахгүй (аюулгүй биш)
+-Тиймээс Backend API ашиглана (туслах сервер)
+-Backend нь MongoDB-тай холбогдоно, Desktop нь Backend-тай ярилцана
+
+C) service/FirebaseService.java - Firebase Холболт
+Үүрэг: Шууд Firebase Firestore руу холбогдоно (Backend шаардлагагүй)
+📱 Desktop App → 🔑 firebase-key.json → ☁️ Google Firestore
+
+Firebase холболтын 3 хэсэг:
+1️.firebase-key.json - Түлхүүр файл (Google бүртгүүлж өгсөн)
+2️.Firebase Admin SDK - 48 JAR файлууд (lib/ хавтсанд)
+3️.Firestore Database - "books_test" collection
+Эхлүүлэлт:
+initializeFirebase() {
+  1. firebase-key.json файлыг унших
+  2. Google-д нэвтрэх (GoogleCredentials)
+  3. Firestore database холболт үүсгэх
+  4. Бэлэн! ✅
+}
+Функцүүд:
+getAllBooks()        → db.collection("books_test").get()
+addBook()            → db.collection("books_test").add(data)
+updateBook(id)       → db.collection("books_test").document(id).set(data)
+deleteBook(id)       → db.collection("books_test").document(id).delete()
+searchByTitle(name)  → db.collection().where("title", ">=", name).get()
+MongoDB vs Firebase:
+Онцлог	      MongoDB	                  Firebase
+Холболт	      Backend шаардлагатай	    Шууд холбогдоно
+Түлхүүр	      Backend-д хадгалсан	      firebase-key.json
+Хурд	        Удаан (2 дамжлага)	      Хурдан (1 дамжлага)
+JAR файл	0	48
+
+D) LibraryAdminApp.java - Үндсэн GUI Програм
+Үүрэг: Хэрэглэгчийн харагдах интерфэйс, 2 database сонголттой
+1️.Эхлүүлэлт (Constructor):
+public LibraryAdminApp() {
+  // SSL тохиргоо
+  SSLUtil.disableSSLVerification();
+  
+  // MongoDB сервис эхлүүлэх (Backend API)
+  bookService = new BookService();
+  
+  // Firebase сервис эхлүүлэх (firebase-key.json шаардлагатай)
+  try {
+    firebaseService = new FirebaseService();
+    System.out.println("✅ Firebase бэлэн!");
+  } catch (Exception e) {
+    firebaseService = null; // Амжилтгүй бол null
+  }
+  
+  // Цонх үүсгэх
+  setTitle("Цахим номын сангийн удирдлагын систем");
+  setSize(1400, 800);
+  
+  // UI үүсгэх
+  createHeaderPanel();      // Толгой хэсэг
+  createManagementPanel();  // Оруулах форм + Хүснэгт
+  createStatusBar();        // Доод статус мөр
+  
+  // Эхний өгөгдөл татах
+  loadBooks();
+}
+
+2️.Firebase/MongoDB Сонгох Товч:
+firebaseToggle = new JToggleButton("MongoDB");
+
+firebaseToggle.addActionListener(e -> {
+  useFirebase = firebaseToggle.isSelected(); // true/false
+  
+  if (useFirebase) {
+    firebaseToggle.setText("Firebase");
+    firebaseToggle.setBackground(ORANGE); // Улбар өнгө
+  } else {
+    firebaseToggle.setText("MongoDB");
+    firebaseToggle.setBackground(DARK_BLUE); // Цэнхэр өнгө
+  }
+  
+  loadBooks(); // Дахин өгөгдөл татах
+});
+
+3️.Өгөгдөл Татах Логик:
+private void loadBooks() {
+  // Аль database ашиглах вэ?
+  if (useFirebase && firebaseService != null) {
+    // 🔥 Firebase ашиглана
+    books = firebaseService.getAllBooks();
+  } else {
+    // 🍃 MongoDB ашиглана
+    books = bookService.getAllBooks();
+  }
+  
+  // Хүснэгтэнд харуулах
+  loadBooksToTable(books);
+}
+
+4️.Ном Нэмэх:
+private void addBook() {
+  // Талбараас өгөгдөл авах
+  Book book = new Book(
+    titleField.getText(),    // Гарчиг
+    authorField.getText(),   // Зохиогч
+    // ...
+  );
+  
+  // Аль database руу хадгалах вэ?
+  if (useFirebase && firebaseService != null) {
+    firebaseService.addBook(book); // Firebase руу
+  } else {
+    bookService.addBook(book);     // MongoDB руу
+  }
+  
+  loadBooks(); // Шинэчлэх
+}
+
+Бүх CRUD үйлдлүүд ижил зарчимтай:
+-Засах (updateBook)
+-Устгах (deleteBook)
+-Хайх (searchBooks)
+🔄 3. Өгөгдлийн Урсгал
+MongoDB-той ажиллахад:
+Firebase-той ажиллахад:
+🔑 4. Нууц Түлхүүрүүд
+MongoDB:
+Backend server дээр хадгалсан (Railway environment variables)
+Desktop app үзэхгүй, Backend API ашиглана
+Firebase:
+firebase-key.json файл (LibraryAdmin хавтсанд)
+АНХААР: Энэ файлыг Git руу ХЭЗЭЭ Ч оруулах ёсгүй!
+Агуулга:
+🚀 5. Хэрхэн Ажиллах Вэ?
+Compile + Run:
+Програм эхлэхэд:
+Firebase руу шилжихэд:
+📊 6. Хүснэгт Харьцуулалт
+Функц	MongoDB	Firebase	Юу хийдэг?
+Эхлүүлэлт	new BookService()	new FirebaseService()	Холболт үүсгэх
+Бүх ном	bookService.getAllBooks()	firebaseService.getAllBooks()	Жагсаалт татах
+Нэмэх	bookService.addBook(book)	firebaseService.addBook(book)	Ном хадгалах
+Засах	bookService.updateBook(book)	firebaseService.updateBook(book)	Засварлах
+Устгах	bookService.deleteBook(id)	firebaseService.deleteBook(id)	Ном устгах
+Хайх	bookService.searchByTitle(str)	firebaseService.searchByTitle(str)	Хайлт хийх
+🎓 7. Товч Дүгнэлт
+LibraryAdmin бол:
+
+✅ Java Swing Desktop Application (GUI програм)
+✅ 2 database-тай ажилладаг (MongoDB + Firebase)
+✅ MongoDB: Backend API ашиглана (3-давхар: App → Backend → DB)
+✅ Firebase: Шууд холбогдоно (2-давхар: App → DB)
+✅ Toggle button дарж database сонгоно
+✅ CRUD үйлдлүүд: Create, Read, Update, Delete
+✅ Бүх файл нь тодорхой үүрэгтэй (модель, сервис, GUI)
+Анхан шатны ойлголт:
+
+📦 model/Book.java = Өгөгдлийн загвар
+🔌 service/*.java = Database холболт
+🖼️ LibraryAdminApp.java = Харагдах хэсэг
+🔧 util/SSLUtil.java = Туслах функц
+🔑 firebase-key.json = Firebase түлхүүр (нууц!)
+📚 lib/ = Firebase санууд (48 файл)
+🎯 Урсгал: Хэрэглэгч → GUI → Service → Database → Буцаж ирэх → Хүснэгтэнд харагдах
